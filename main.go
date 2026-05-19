@@ -6,9 +6,12 @@ import (
 	"fmt"
 	"log/slog"
 	"math"
+	"os"
 	"os/exec"
+	"os/signal"
 	"strconv"
 	"strings"
+	"syscall"
 	"time"
 )
 
@@ -43,6 +46,15 @@ var (
 
 func main() {
 	var currentSpeed float64
+
+	sigs := make(chan os.Signal, 1)
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
+	go func() {
+		<-sigs
+		ipmiFancontrol(false, "")
+		os.Exit(0)
+	}()
+
 	for {
 		temperature, err := ipmiGetTemp()
 		if err != nil {
@@ -119,14 +131,10 @@ func ipmiFancontrol(isManual bool, speed string) (err error) {
 	}
 	if err != nil {
 		return err
-	}
-	if isManual == false {
+	} else if isManual == false {
 		return nil
 	}
-	if err = createCommand("raw", "0x30", "0x30", "0x02", "0xff", speed).Run(); err != nil {
-		return err
-	}
-	return nil
+	return createCommand("raw", "0x30", "0x30", "0x02", "0xff", speed).Run()
 }
 
 func createCommand(args ...string) *exec.Cmd {
