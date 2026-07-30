@@ -48,37 +48,35 @@ func main() {
 	var currentSpeed float64
 
 	sigs := make(chan os.Signal, 1)
-	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM)
-	go func() {
-		<-sigs
-		ipmiFancontrol(false, "")
-		os.Exit(0)
-	}()
+	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
 
+	delay := 0 * time.Second
 	for {
-		temperature, err := ipmiGetTemp()
-		if err != nil {
-			slog.Error(fmt.Sprintf("cannot get temperature %s", err.Error()))
-			time.Sleep(5 * time.Second)
-			continue
-		}
-		manual, speed := tempToSpeed(float64(temperature))
-		if math.Abs(speed-currentSpeed) <= 1 { // do nothing if not worth it
-			time.Sleep(1 * time.Second)
-			continue
-		} else if currentSpeed == 100 && temperature > int(t[2]+t[1])/2 { // prevent auto/manual bounce
-			time.Sleep(1 * time.Second)
-			continue
-		}
+		select {
+		case <-sigs:
+			ipmiFancontrol(false, "")
+			return
+		case <-time.After(delay):
+			delay = 1 * time.Second
+			temperature, err := ipmiGetTemp()
+			if err != nil {
+				slog.Error(fmt.Sprintf("cannot get temperature %s", err.Error()))
+				continue
+			}
+			manual, speed := tempToSpeed(float64(temperature))
+			if math.Abs(speed-currentSpeed) <= 1 {
+				continue
+			} else if currentSpeed == 100 && temperature > int(t[2]+t[1])/2 {
+				continue
+			}
 
-		if err = ipmiFancontrol(manual, fmt.Sprintf("0x%x", int(speed))); err != nil {
-			time.Sleep(5 * time.Second)
-			slog.Error(fmt.Sprintf("error in ipmi: %s", err.Error()))
-			continue
+			if err = ipmiFancontrol(manual, fmt.Sprintf("0x%x", int(speed))); err != nil {
+				slog.Error(fmt.Sprintf("error in ipmi: %s", err.Error()))
+				continue
+			}
+			slog.Info(fmt.Sprintf("temp=%d manual=%v speed=%d", int(temperature), manual, int(speed)))
+			currentSpeed = speed
 		}
-		slog.Info(fmt.Sprintf("temp=%d manual=%v speed=%d", int(temperature), manual, int(speed)))
-		currentSpeed = speed
-		time.Sleep(1 * time.Second)
 	}
 }
 
