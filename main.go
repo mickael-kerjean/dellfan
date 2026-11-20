@@ -45,7 +45,7 @@ var (
 )
 
 func main() {
-	var currentSpeed float64
+	var currentTemperature int
 
 	sigs := make(chan os.Signal, 1)
 	signal.Notify(sigs, syscall.SIGINT, syscall.SIGTERM, syscall.SIGHUP, syscall.SIGQUIT)
@@ -64,9 +64,9 @@ func main() {
 				continue
 			}
 			manual, speed := tempToSpeed(float64(temperature))
-			if math.Abs(speed-currentSpeed) <= 1 {
+			if manual && math.Abs(float64(temperature-currentTemperature)) < 2 {
 				continue
-			} else if currentSpeed == 100 && temperature > int(t[2]+t[1])/2 {
+			} else if currentTemperature >= int(t[2]) && temperature > int(t[2]+t[1])/2 {
 				continue
 			}
 
@@ -75,7 +75,7 @@ func main() {
 				continue
 			}
 			slog.Info(fmt.Sprintf("temp=%d manual=%v speed=%d", int(temperature), manual, int(speed)))
-			currentSpeed = speed
+			currentTemperature = temperature
 		}
 	}
 }
