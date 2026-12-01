@@ -63,6 +63,7 @@ func main() {
 				slog.Error(fmt.Sprintf("cannot get temperature %s", err.Error()))
 				continue
 			}
+			temperature = max(temperature, gpuGetTemp())
 			manual, speed := tempToSpeed(float64(temperature))
 			if manual && math.Abs(float64(temperature-currentTemperature)) < 2 {
 				continue
@@ -119,6 +120,16 @@ func ipmiGetTemp() (int, error) {
 		return strconv.Atoi(string(arr[0]))
 	}
 	return 0, errors.New("not found")
+}
+
+func gpuGetTemp() (hottest int) {
+	out, _ := exec.Command("nvidia-smi", "--query-gpu=temperature.gpu", "--format=csv,noheader,nounits").Output()
+	for _, field := range strings.Fields(string(out)) {
+		if t, err := strconv.Atoi(field); err == nil {
+			hottest = max(hottest, t)
+		}
+	}
+	return hottest
 }
 
 func ipmiFancontrol(isManual bool, speed string) (err error) {
